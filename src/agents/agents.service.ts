@@ -6,10 +6,13 @@ import { ResponseInputItem } from 'openai/resources/responses/responses.js';
 import { getTicket } from '../tools/get-ticket.handler';
 import { getUser } from '../tools/get-user.handler';
 import { ToolRegistryService } from '../tools/tool-registry.service';
+import { ticketOverviewSkill } from '../skills/ticket-overview.skill';
+import { ticketReplySkill } from '../skills/ticket-reply.skill';
+import { SkillRegistryService } from '../skills/skill-registry.service';
 
 @Injectable()
 export class AgentsService {
-  constructor(private llmService: LlmService, private toolRegistry: ToolRegistryService) {}
+  constructor(private llmService: LlmService, private toolRegistry: ToolRegistryService, private skillRegistry: SkillRegistryService) {}
 
 async run(message: string) {
   const input: any[] = [
@@ -22,9 +25,16 @@ async run(message: string) {
   while (iteration < maxIterations) {
     iteration++;
 
+    const skillName=await this.llmService.selectSkill(message, this.skillRegistry.getDefinitions());
+  const skillInstructions=this.skillRegistry.getInstructions(skillName);
+    const instructions = `
+    ${AGENT_INSTRUCTIONS}
+    ${skillInstructions?? ''}
+  `;
+
     const reply = await this.llmService.generateWithTools(
       input,
-      AGENT_INSTRUCTIONS,
+      instructions,
     );
 
     const toolCall = reply.output.find(
@@ -36,6 +46,7 @@ async run(message: string) {
       return {
         reply: reply.output_text,
         iterations: iteration,
+        skill: skillName ?? 'none',
       };
     }
 
